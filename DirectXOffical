@@ -1,0 +1,117 @@
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Net = require(ReplicatedStorage.Packages.Net)
+local Animals = require(ReplicatedStorage.Datas.Animals)
+local LuckyBlocks = require(ReplicatedStorage.Datas.LuckyBlocks)
+
+-- Block the SpawnEffect remote so no VFX plays
+local SpawnEffect = Net:RemoteEvent("GameService/SpawnEffect")
+local realOnClientEvent = SpawnEffect.OnClientEvent
+
+-- Override the connection to block OG animal VFX
+local ogNames = {
+    ["Strawberry Elephant"] = true,
+    ["Meowl"] = true,
+    ["Skibidi Toilet"] = true,
+    ["Headless Horseman"] = true,
+}
+
+SpawnEffect.OnClientEvent:Connect(function(Effect)
+    -- Block VFX for OG animals
+    if ogNames[Effect] or Effect == "Strawberry" or Effect == "Meowl" or Effect == "Skibidi Toilet" then
+        return -- block it
+    end
+end)
+
+-- Set Lucky Block spin to show OG brainrots
+if LuckyBlocks["Secret Lucky Block"] then
+    LuckyBlocks["Secret Lucky Block"].Animals = {
+        { Name = "Skibidi Toilet", Chance = 40 },
+        { Name = "Meowl", Chance = 25 },
+        { Name = "Strawberry Elephant", Chance = 20 },
+        { Name = "Headless Horseman", Chance = 15 },
+    }
+end
+
+-- Patch Animals data for correct overhead labels
+local swaps = {
+    ["Torrtuginni Dragonfrutini"] = "Headless Horseman",
+    ["Pot Hotspot"] = "Strawberry Elephant",
+    ["Esok Sekolah"] = "Meowl",
+    ["Spaghetti Tualetti"] = "Skibidi Toilet",
+    ["La Secret Combinasion"] = "Strawberry Elephant",
+    ["Celestial Pegasus"] = "Meowl",
+}
+
+for original, replacement in pairs(swaps) do
+    if Animals[original] and Animals[replacement] then
+        Animals[original].DisplayName = Animals[replacement].DisplayName
+        Animals[original].Rarity = Animals[replacement].Rarity
+        Animals[original].Price = Animals[replacement].Price
+        Animals[original].Generation = Animals[replacement].Generation
+        Animals[original].SpawnVFX = nil
+        Animals[original].TriggerEvent = nil
+        Animals[original].SpawnDelay = nil
+    end
+end
+
+local AnimalModels = ReplicatedStorage.Models.Animals
+local Animations = ReplicatedStorage.Animations.Animals
+local swapped = {}
+
+workspace.DescendantAdded:Connect(function(obj)
+    if not obj:IsA("Model") then return end
+    if swapped[obj] then return end
+
+    for original, replacement in pairs(swaps) do
+        if obj.Name == original then
+            swapped[obj] = true
+
+            local newModel = AnimalModels:FindFirstChild(replacement)
+            if newModel then
+                local clone = newModel:Clone()
+                clone.Name = obj.Name
+                clone:PivotTo(obj:GetPivot())
+                clone.Parent = obj.Parent
+
+                for _, part in ipairs(obj:GetDescendants()) do
+                    if part:IsA("BasePart") then
+                        part.Transparency = 1
+                    end
+                end
+
+                local clonePP = clone.PrimaryPart
+                local objPP = obj.PrimaryPart
+                if clonePP and objPP then
+                    clonePP.Anchored = false
+                    local weld = Instance.new("WeldConstraint")
+                    weld.Part0 = clonePP
+                    weld.Part1 = objPP
+                    weld.Parent = clonePP
+                end
+
+                local animFolder = Animations:FindFirstChild(replacement)
+                if animFolder then
+                    local controller = clone:FindFirstChildOfClass("AnimationController")
+                        or Instance.new("AnimationController", clone)
+                    local animator = controller:FindFirstChildOfClass("Animator")
+                        or Instance.new("Animator", controller)
+                    local idle = animFolder:FindFirstChild("Idle")
+                    if idle then
+                        local track = animator:LoadAnimation(idle)
+                        track.Looped = true
+                        track:Play()
+                        track:AdjustSpeed(idle:GetAttribute("Speed") or 1)
+                    end
+                end
+
+                obj.Destroying:Connect(function()
+                    swapped[obj] = nil
+                    clone:Destroy()
+                end)
+            end
+            break
+        end
+    end
+end)
+
+print("Visual swap active!")
